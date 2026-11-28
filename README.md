@@ -22,7 +22,8 @@ interface counters — no external servers involved.
 - **Bits or bytes** — Mbps or MB/s, decimal or 1024-based units
 - **Dark & light panels** — outlined tray text that stays legible anywhere
 - **Launch at startup** — app-managed autostart, no installer tricks
-- **Single instance** — starting it twice just focuses the running app
+- **Single instance** — only one copy runs per user session; a second
+  launch simply exits
 - **Settings that persist** — plain TOML in your config directory
 
 ## Roadmap
