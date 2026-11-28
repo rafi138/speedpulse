@@ -10,6 +10,7 @@ except (ImportError, OSError):
 from speedpulse.ui.icon_renderer import (
     _MIN_PIXEL_SIZE,
     _largest_fitting,
+    _render_text,
     render_placeholder_pixmap,
     render_rate_pixmap,
 )
@@ -51,6 +52,15 @@ def test_text_never_runs_off_the_icon(qapp, layout, scale, rates):
     )
     assert (pixmap.width(), pixmap.height()) == (44, 44) or layout == "wide"
     # Glyph fills (alpha 255) stay inside; only the outline may fade in there.
+    assert _edge_alpha(pixmap) < 200
+
+
+def test_wide_text_hitting_the_safety_cap_keeps_its_edge_padding(qapp):
+    # Fonts differ between platforms; on wide ones (Windows) even the longest
+    # real label "↓999 ↑999" reaches the 6:1 cap. The cap must not squeeze out
+    # the side padding, or the glyphs sit on the pixmap's edge.
+    pixmap = _render_text(["↓999999999 ↑999999999"], "auto", 22, 2.0, layout="wide")
+    assert pixmap.height() == 44 and pixmap.width() <= 264  # held at the 6:1 cap
     assert _edge_alpha(pixmap) < 200
 
 

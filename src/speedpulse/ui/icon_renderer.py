@@ -137,26 +137,30 @@ def _render_text(
     start = max(_MIN_PIXEL_SIZE, round(physical_h * font_ratio * scale))
 
     if layout == "wide":
+        # One line in a pixmap as wide as its text. Measured by glyph
+        # outlines, like the square layout below: line boxes vary between
+        # fonts and platforms, and their built-in leading caps the text
+        # well below the slot height. The padding is kept inside the safety
+        # cap too, so glyphs never end up sitting on the pixmap's edge.
+        line = lines[0]
+        side = physical_h * 0.05
         max_w = round(physical_h * _MAX_WIDE_ASPECT)
 
-        def wide_fits(pixel_size: int) -> bool:
+        def wide_rect(pixel_size: int) -> QtCore.QRectF:
             font.setPixelSize(pixel_size)
-            metrics = QtGui.QFontMetrics(font)
-            return metrics.height() <= physical_h - 2 * margin and all(
-                metrics.horizontalAdvance(line) <= max_w for line in lines
-            )
+            return _glyph_bounds(line, font)
 
-        font.setPixelSize(_largest_fitting(start, wide_fits))
-        metrics = QtGui.QFontMetrics(font)
-        text_w = max(metrics.horizontalAdvance(line) for line in lines)
-        physical_w = min(max_w, round(text_w + physical_h * 0.10))
+        def wide_fits(pixel_size: int) -> bool:
+            rect = wide_rect(pixel_size)
+            return rect.height() <= physical_h - 2 * margin and rect.width() <= max_w - 2 * side
 
-        baseline = (physical_h - metrics.height()) / 2 + metrics.ascent()
-        paths = []
-        for line in lines:
-            path = QtGui.QPainterPath()
-            path.addText((physical_w - metrics.horizontalAdvance(line)) / 2, baseline, font, line)
-            paths.append(path)
+        rect = wide_rect(_largest_fitting(start, wide_fits))
+        physical_w = max(8, min(max_w, round(rect.width() + 2 * side)))
+
+        baseline = (physical_h - rect.height()) / 2 - rect.y()
+        path = QtGui.QPainterPath()
+        path.addText((physical_w - rect.width()) / 2 - rect.x(), baseline, font, line)
+        paths = [path]
     else:
         # Square icon: fit both axes. Measure the drawn glyph outlines rather
         # than the font's line boxes - the empty space above and below a line

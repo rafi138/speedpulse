@@ -23,10 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Stacked tray labels show the bare numbers — download in green over upload
-  in blue, the colours of the app icon's arrows — fitted to their drawn
-  glyphs rather than to the font's line boxes, so the digits are markedly
-  larger in the same square.
+- Tray labels are fitted to their drawn glyphs rather than to the font's
+  line boxes, in both layouts, so the digits are markedly larger in the
+  same space. The two-line layout shows the bare numbers — download in
+  green over upload in blue, the colours of the app icon's arrows.
 - On GNOME the icon-only style is rendered at the tray slot's true pixel
   size, which keeps it crisp on fractional display scales.
 - The app reports the released version in `--version` and the About box
