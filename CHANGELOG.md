@@ -5,6 +5,37 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **GNOME panel text**: on GNOME Shell (Ubuntu's default desktop) the rates
+  are now drawn by the panel itself next to the icon, in the system font —
+  the same size as the battery percentage, following the system text-size
+  setting. The panel gives every tray icon a fixed 16x16 px square, which no
+  icon layout can fill with legible text, so SpeedPulse now serves its own
+  StatusNotifierItem (text label, icon and menu) over D-Bus instead of
+  Qt's icon-only one. Settings → *Show rates as panel text* switches back to
+  an icon without text.
+- New dependency on Linux only: `jeepney` (pure Python, MIT) for that D-Bus
+  service. `SPEEDPULSE_TRAY=qt` forces Qt's generic tray icon in case the
+  indicator ever misbehaves.
+
+### Changed
+
+- Stacked tray labels show the bare numbers — download in green over upload
+  in blue, the colours of the app icon's arrows — fitted to their drawn
+  glyphs rather than to the font's line boxes, so the digits are markedly
+  larger in the same square.
+- On GNOME the icon-only style is rendered at the tray slot's true pixel
+  size, which keeps it crisp on fractional display scales.
+
+### Fixed
+
+- Tray text overflowed its icon at 2x text size on HiDPI displays: the fit
+  loop stepped down one pixel at a time and gave up before finding a size
+  that fit.
+
 ## [0.1.1] - 2026-11-15
 
 ### Fixed
@@ -16,12 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   X11 boot smoke test guards it.
 - macOS bundle ships the SpeedPulse icon (.icns) and version metadata.
 
-### Added
-
-- Floating widget (large draggable on-desktop rates display), tray layout
-  and text size options — see the 0.1.0 unreleased notes below for detail.
-
-## [Unreleased]
+## [0.1.0] - 2026-11-15
 
 ### Added
 
@@ -49,4 +75,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite: pure-core unit tests plus offscreen GUI smoke tests; CI across
   Linux/Windows/macOS on Python 3.11–3.14 with ruff and pyright gates.
 
-[Unreleased]: https://github.com/rafi138/speedpulse/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rafi138/speedpulse/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/rafi138/speedpulse/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/rafi138/speedpulse/releases/tag/v0.1.0

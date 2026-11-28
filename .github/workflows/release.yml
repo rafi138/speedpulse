@@ -193,7 +193,7 @@ jobs:
           - **Linux**: `sudo apt install ./speedpulse_<version>_amd64.deb` (requires Ubuntu 24.04+/Debian 13+/Fedora 40+), then launch "SpeedPulse" from your app menu. GNOME needs the *AppIndicator* extension (preinstalled on Ubuntu); KDE/Xfce/Cinnamon work out of the box.
           - **Windows**: run the installer (SmartScreen may warn — unsigned build; "More info → Run anyway") or unpack the portable zip.
           - **macOS**: open the dmg and drag SpeedPulse to Applications. Unsigned build: first launch needs *System Settings → Privacy & Security → Open Anyway* (or `xattr -cr /Applications/SpeedPulse.app`). Built for Apple Silicon.
-          - **Tray text too small?** Try Settings → *Tray layout: Side by side* and *Tray text size*, or enable the *floating widget* (tray menu or Settings) for a large, draggable on-desktop display.
+          - **Tray text too small?** On GNOME the rates are shown as panel text next to the icon, in the system font — the same size as the battery percentage. Elsewhere, try Settings → *Tray layout* and *Tray text size*, or enable the *floating widget* (tray menu or Settings) for a large, draggable on-desktop display.
           - **PyPI**: `pip install speedpulse` (or `pipx`) once the publish job for this tag has run; the GitHub link lives in the package metadata.
           NOTES
           sed -i "s/<version>/${TAG#v}/g" notes.md

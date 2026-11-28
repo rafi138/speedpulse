@@ -32,6 +32,9 @@ classifiers = [
 dependencies = [
     "psutil>=5.9.0",
     "PySide6>=6.8.0,<7.0",
+    # Linux only: speaks StatusNotifierItem/dbusmenu so GNOME's panel can draw
+    # the rates as text. Pure Python; nothing to install elsewhere.
+    "jeepney>=0.8; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]

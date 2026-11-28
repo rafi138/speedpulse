@@ -55,10 +55,11 @@ def format_rate(bits_per_second: float, *, use_bits: bool, binary_units: bool = 
 
 
 def compact_rate(bits_per_second: float, *, use_bits: bool, binary_units: bool = False) -> str:
-    """Very short rate for tiny tray icons, e.g. ``"12.3M"`` or ``"456"``.
+    """Very short rate for tiny tray icons, e.g. ``"12.3"`` or ``"456"``.
 
-    Drops the trailing unit suffix entirely; the arrow glyph and the
-    tooltip carry the unit meaning.
+    At most three characters; the unit suffix is dropped entirely — the
+    tooltip carries the unit meaning. ``panel_rate`` is the counterpart for
+    readouts with room for a unit letter.
     """
     value, _ = scale_rate(bits_per_second, use_bits=use_bits, binary_units=binary_units)
     if value < 10:
@@ -66,6 +67,50 @@ def compact_rate(bits_per_second: float, *, use_bits: bool, binary_units: bool =
     if value < 100:
         return f"{value:.0f}"
     return f"{value:.0f}"
+
+
+DOWN_ARROW = "↓"
+UP_ARROW = "↑"
+
+
+def panel_rate(bits_per_second: float, *, use_bits: bool, binary_units: bool = False) -> str:
+    """Rate with a unit-magnitude letter for text readouts: ``"12.3M"``.
+
+    One decimal below 100 and whole numbers from there up keeps it between
+    three and five characters, which lets ``panel_label`` line the two rates
+    up in fixed columns. The letter is the magnitude only (``b``/``B``,
+    ``K``, ``M``, ``G``, ``T``): unlike an icon, a text readout has no tooltip
+    to fall back on, and ``"9.9"`` alone does not say whether that is Kbps or
+    Mbps.
+    """
+    value, unit = scale_rate(bits_per_second, use_bits=use_bits, binary_units=binary_units)
+    if value >= 999.5:
+        # About to render as "1000" - and 1024-based units leave a whole
+        # 1000..1023 gap before the next unit. The next unit reads better.
+        units = _BITS_UNITS if use_bits else _BYTES_UNITS
+        nxt = units.index(unit) + 1
+        if nxt < len(units):
+            value, unit = value / 1000.0, units[nxt]
+    # 99.95..100 would render as "100.0": show "100" instead.
+    number = f"{value:.1f}" if value < 99.95 else f"{value:.0f}"
+    return f"{number}{unit[0]}"
+
+
+#: Width of one rate in ``panel_label``, i.e. that of its longest form.
+_PANEL_FIELD = 5
+
+
+def panel_label(
+    down_bps: float, up_bps: float, *, use_bits: bool, binary_units: bool = False
+) -> str:
+    """Single-line rates for panels that draw tray text, e.g. ``"↓12.3M ↑ 1.2M"``.
+
+    Each rate is padded to the same width, so the label keeps its width as
+    rates fluctuate and the panel items around it do not shift.
+    """
+    down = panel_rate(down_bps, use_bits=use_bits, binary_units=binary_units)
+    up = panel_rate(up_bps, use_bits=use_bits, binary_units=binary_units)
+    return f"{DOWN_ARROW}{down.rjust(_PANEL_FIELD)} {UP_ARROW}{up.rjust(_PANEL_FIELD)}"
 
 
 def format_bytes(num_bytes: float) -> str:

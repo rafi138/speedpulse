@@ -57,6 +57,7 @@ class SettingsDialog(QtWidgets.QDialog):
         on_saved: Callable[[], None] | None = None,
         interface_provider: InterfaceProvider | None = None,
         parent: QtWidgets.QWidget | None = None,
+        panel_text_available: bool = False,
     ) -> None:
         super().__init__(parent)
         self._settings = settings
@@ -65,6 +66,8 @@ class SettingsDialog(QtWidgets.QDialog):
         self._on_saved = on_saved
         self._interface_provider = interface_provider or default_interface_provider
         self._shown_names: list[str] = []
+        # True only where the desktop can draw tray text (GNOME Shell).
+        self._panel_text_available = panel_text_available
 
         self.setWindowTitle("SpeedPulse Settings")
         layout = QtWidgets.QVBoxLayout(self)
@@ -92,12 +95,28 @@ class SettingsDialog(QtWidgets.QDialog):
         self._interval_spin.setSuffix(" s")
         form.addRow("Update interval:", self._interval_spin)
 
+        self._panel_text_check = QtWidgets.QCheckBox("Show rates as panel text")
+        self._panel_text_check.setToolTip(
+            "The GNOME tray slot is only 16x16 px, too small for legible text. "
+            "With this on, the panel itself draws the rates next to the icon in "
+            "the system font - the same size as the battery percentage. Turn it "
+            "off to use the tray text options below instead."
+        )
+        self._panel_text_hint = QtWidgets.QLabel(
+            "The panel draws the rates in the system font, so the tray text "
+            "options below do not apply while this is on."
+        )
+        self._panel_text_hint.setWordWrap(True)
+        if self._panel_text_available:
+            form.addRow(self._panel_text_check)
+            form.addRow(self._panel_text_hint)
+
         self._theme_combo = QtWidgets.QComboBox()
         self._theme_combo.addItems(list(THEMES))
         form.addRow("Tray text colour:", self._theme_combo)
 
         self._layout_combo = QtWidgets.QComboBox()
-        self._layout_combo.addItem("Two lines (square icon)", "stacked")
+        self._layout_combo.addItem("Two lines (download then upload)", "stacked")
         self._layout_combo.addItem("Side by side (wide icon)", "wide")
         form.addRow("Tray layout:", self._layout_combo)
 
@@ -109,6 +128,8 @@ class SettingsDialog(QtWidgets.QDialog):
         self._text_scale_spin.setToolTip("Adjust the tray text size (1.0x is the default).")
         form.addRow("Tray text size:", self._text_scale_spin)
         layout.addLayout(form)
+
+        self._icon_text_controls = (self._theme_combo, self._layout_combo, self._text_scale_spin)
 
         # -- interfaces --------------------------------------------------
         interfaces_box = QtWidgets.QGroupBox("Interfaces")
@@ -160,6 +181,7 @@ class SettingsDialog(QtWidgets.QDialog):
         layout.addWidget(buttons)
 
         self._include_vpn_check.toggled.connect(self._apply_vpn_lock)
+        self._panel_text_check.toggled.connect(self._apply_panel_text_mode)
         self.reload()
 
     # ------------------------------------------------------------- loading
@@ -177,6 +199,9 @@ class SettingsDialog(QtWidgets.QDialog):
         self._binary_check.setEnabled(not units.use_bits)
 
         self._interval_spin.setValue(self._settings.sampler.interval_seconds)
+        if self._panel_text_available:
+            self._panel_text_check.setChecked(self._settings.display.panel_text)
+            self._apply_panel_text_mode()
         self._theme_combo.setCurrentText(self._settings.display.theme)
         layout_index = self._layout_combo.findData(self._settings.display.layout)
         self._layout_combo.setCurrentIndex(max(0, layout_index))
@@ -190,6 +215,13 @@ class SettingsDialog(QtWidgets.QDialog):
 
     # Kept as an alias because tests and subclasses may already call it.
     _load_values = reload
+
+    def _apply_panel_text_mode(self) -> None:
+        """Panel text replaces the icon text, so grey the latter out."""
+        panel_text = self._panel_text_check.isChecked()
+        self._panel_text_hint.setVisible(panel_text)
+        for control in self._icon_text_controls:
+            control.setEnabled(not panel_text)
 
     def _populate_interfaces(self) -> None:
         self._shown_names = self._interface_provider()
@@ -221,6 +253,8 @@ class SettingsDialog(QtWidgets.QDialog):
         draft.units.use_bits = self._bits_radio.isChecked()
         draft.units.binary_units = self._binary_check.isChecked()
         draft.display.theme = self._theme_combo.currentText()
+        if self._panel_text_available:
+            draft.display.panel_text = self._panel_text_check.isChecked()
         draft.display.layout = self._layout_combo.currentData()
         draft.display.text_scale = self._text_scale_spin.value()
         draft.widget.enabled = self._widget_check.isChecked()

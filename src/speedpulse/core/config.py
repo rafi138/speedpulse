@@ -49,6 +49,9 @@ class DisplayConfig:
     theme: str = "auto"  # auto | light | dark
     layout: str = "stacked"  # stacked (two lines, square) | wide (side by side)
     text_scale: float = 1.0  # tray text size multiplier
+    # Only used where the panel draws tray text (GNOME): show the rates as
+    # panel text next to the icon. Off -> icon-only, like every other desktop.
+    panel_text: bool = True
 
 
 @dataclass
@@ -117,7 +120,7 @@ def load(path: Path) -> Settings:
 
 
 _UNITS_KEYS = {"use_bits", "binary_units"}
-_DISPLAY_KEYS = {"theme", "layout", "text_scale"}
+_DISPLAY_KEYS = {"theme", "layout", "text_scale", "panel_text"}
 _SAMPLER_KEYS = {"interval_seconds", "max_gap_seconds", "include_vpn", "excluded_interfaces"}
 _WIDGET_KEYS = {"enabled", "font_pt", "x", "y", "width", "height"}
 
@@ -140,6 +143,8 @@ def _apply(target: object, section: object, known: set[str]) -> None:
             target.layout = _as_layout(value, target.layout)  # type: ignore[attr-defined]
         elif key == "text_scale":
             target.text_scale = _as_text_scale(value, target.text_scale)  # type: ignore[attr-defined]
+        elif key == "panel_text":
+            target.panel_text = _as_bool(value, target.panel_text)  # type: ignore[attr-defined]
         elif key == "font_pt":
             setattr(
                 target,

@@ -1,8 +1,18 @@
-"""The system-tray application object: icon, menu, poll timer."""
+"""The system-tray application object: icon, menu, poll timer.
+
+Two implementations draw the tray surface (see :class:`TrayBackend`): Qt's
+own ``QSystemTrayIcon`` everywhere, and on GNOME Shell the panel-text
+indicator from ``panel_text.py``, where the panel's 16x16 px icon slot is
+too small for legible text and the rates are drawn as panel text instead.
+This class owns everything above that surface - sampling, the menu,
+settings, the floating widget - and talks to the backend only.
+"""
 
 from __future__ import annotations
 
 import logging
+import os
+import sys
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -10,14 +20,16 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from .. import APP_NAME, __version__
 from ..core.autostart import AutostartBase, AutostartError
 from ..core.config import Settings
+from ..core.rates import RateSample
 from ..core.sampler import Sampler, SamplerSnapshot
-from ..core.units import format_rate
+from ..core.units import DOWN_ARROW, UP_ARROW, format_rate, panel_label
+from .app_icon import draw_app_icon
 from .floating_widget import FloatingWidget
 from .icon_renderer import (
     BASE_LOGICAL_SIZE,
     compact_pair,
-    render_placeholder_icon,
-    render_rate_icon,
+    render_placeholder_pixmap,
+    render_rate_pixmap,
 )
 from .notifications import show_notification
 from .settings_dialog import SettingsDialog
@@ -25,9 +37,121 @@ from .settings_dialog import SettingsDialog
 log = logging.getLogger(__name__)
 
 MIN_TIMER_MS = 250
+#: Environment variable forcing Qt's own tray icon (``SPEEDPULSE_TRAY=qt``).
+TRAY_ENV = "SPEEDPULSE_TRAY"
 
 
-class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
+class TrayBackend(QtCore.QObject):
+    """The tray surface SpeedPulseTray talks to, whatever draws it."""
+
+    activated = QtCore.Signal(QtWidgets.QSystemTrayIcon.ActivationReason)
+
+    # -- what the host can do -------------------------------------------- caps
+    def supports_text(self) -> bool:
+        """True if the host draws a text label next to the icon."""
+        return False
+
+    def supports_messages(self) -> bool:
+        return False
+
+    def icon_size(self) -> int:
+        """Logical size of the icon slot the icon is rendered for."""
+        return BASE_LOGICAL_SIZE
+
+    def icon_pixel_ratio(self) -> float:
+        return _device_pixel_ratio()
+
+    # -- state pushed from the app (GUI thread) ------------------------- state
+    def set_menu(self, menu: QtWidgets.QMenu) -> None:
+        raise NotImplementedError
+
+    def set_icon(self, pixmap: QtGui.QPixmap) -> None:
+        """Show a rates icon rendered for ``icon_size`` at ``icon_pixel_ratio``."""
+        raise NotImplementedError
+
+    def set_logo(self) -> None:
+        """Show the application icon."""
+        raise NotImplementedError
+
+    def set_text(self, text: str) -> None:
+        """Text next to the icon; ignored where the host draws none."""
+
+    def set_tooltip(self, text: str) -> None:
+        raise NotImplementedError
+
+    def set_visible(self, visible: bool) -> None:
+        raise NotImplementedError
+
+    def show_message(self, title: str, body: str, msecs: int) -> None:
+        raise NotImplementedError
+
+    def shutdown(self) -> None:
+        raise NotImplementedError
+
+
+def _device_pixel_ratio() -> float:
+    screen = QtGui.QGuiApplication.primaryScreen()
+    return screen.devicePixelRatio() if screen else 1.0
+
+
+def _logo_icon() -> QtGui.QIcon:
+    # Through a pixmap: PySide6 rejects QIcon(QImage) outright.
+    return QtGui.QIcon(QtGui.QPixmap.fromImage(draw_app_icon(64)))
+
+
+class SystemTrayBackend(TrayBackend):
+    """Qt's own tray icon: Windows, macOS, KDE, Xfce, and the fallback."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._tray = QtWidgets.QSystemTrayIcon()
+        self._tray.activated.connect(self.activated)
+
+    def supports_messages(self) -> bool:
+        return self._tray.supportsMessages()
+
+    def set_menu(self, menu: QtWidgets.QMenu) -> None:
+        self._tray.setContextMenu(menu)
+
+    def set_icon(self, pixmap: QtGui.QPixmap) -> None:
+        self._tray.setIcon(QtGui.QIcon(pixmap))
+
+    def set_logo(self) -> None:
+        self._tray.setIcon(_logo_icon())
+
+    def set_tooltip(self, text: str) -> None:
+        self._tray.setToolTip(text)
+
+    def set_visible(self, visible: bool) -> None:
+        self._tray.setVisible(visible)
+
+    def show_message(self, title: str, body: str, msecs: int) -> None:
+        self._tray.showMessage(
+            title, body, QtWidgets.QSystemTrayIcon.MessageIcon.Information, msecs
+        )
+
+    def shutdown(self) -> None:
+        self._tray.hide()
+
+
+def create_backend() -> TrayBackend:
+    """Pick the tray implementation for this desktop.
+
+    ``SPEEDPULSE_TRAY=qt`` forces Qt's icon everywhere - the escape hatch
+    should the GNOME panel-text indicator ever misbehave.
+    """
+    if os.environ.get(TRAY_ENV, "").strip().lower() == "qt":
+        return SystemTrayBackend()
+    if sys.platform.startswith("linux"):
+        from .panel_text import PanelTextBackend
+
+        panel_text = PanelTextBackend.start(title=APP_NAME)
+        if panel_text is not None:
+            return panel_text
+    return SystemTrayBackend()
+
+
+class SpeedPulseTray(QtCore.QObject):
     def __init__(
         self,
         *,
@@ -36,6 +160,7 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
         sampler: Sampler,
         autostart: AutostartBase,
         parent: QtCore.QObject | None = None,
+        backend: TrayBackend | None = None,
     ) -> None:
         super().__init__(parent)
         self._settings = settings
@@ -46,27 +171,25 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
         self._last_key: tuple[str, str] | None = None
         self._dialog: SettingsDialog | None = None
         self._widget: FloatingWidget | None = None
+        self._icon = QtGui.QIcon()
+        # Tests pass a backend: the default would otherwise look for a tray
+        # host on the real session bus.
+        self._backend = backend if backend is not None else create_backend()
 
-        self._build_menu()
+        self._menu = self._build_menu()
         self._timer = QtCore.QTimer(self)
         self._timer.timeout.connect(self._tick)
-        self.activated.connect(self._on_activated)
+        self._backend.activated.connect(self._on_activated)
 
         self._apply_settings()
-        # Never call show() without an icon: some platforms log or render
+        # Never show the tray without an icon: some platforms log or render
         # nothing until the first valid sample arrives.
-        self.setIcon(
-            render_placeholder_icon(
-                theme=self._settings.display.theme,
-                size=BASE_LOGICAL_SIZE,
-                device_pixel_ratio=self._dpr(),
-            )
-        )
-        self.show()
+        self._show_placeholder(self._settings.display.theme)
+        self._backend.set_visible(True)
         self._timer.start()
 
     # ---------------------------------------------------------------- menu
-    def _build_menu(self) -> None:
+    def _build_menu(self) -> QtWidgets.QMenu:
         # Parent every action to the menu: parentless QActions are owned by
         # Python and can be garbage-collected once this method returns,
         # silently emptying the tray menu mid-session.
@@ -101,7 +224,15 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
         menu.addAction(about_action)
         menu.addSeparator()
         menu.addAction(quit_action)
-        self.setContextMenu(menu)
+        self._backend.set_menu(menu)
+        return menu
+
+    def contextMenu(self) -> QtWidgets.QMenu:
+        return self._menu
+
+    def icon(self) -> QtGui.QIcon:
+        """What the tray currently shows (the last rates icon or the logo)."""
+        return self._icon
 
     # ------------------------------------------------------------- updates
     def _tick(self) -> None:
@@ -111,6 +242,9 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
             log.exception("Sampler poll failed")
             return
         self._render_snapshot(snapshot)
+
+    def _panel_text_mode(self) -> bool:
+        return self._backend.supports_text() and self._settings.display.panel_text
 
     def _render_snapshot(self, snapshot: SamplerSnapshot) -> None:
         if self._paused:
@@ -122,14 +256,8 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
         if not snapshot.has_rate:
             if self._last_key is not None:
                 self._last_key = None
-                self.setIcon(
-                    render_placeholder_icon(
-                        theme=theme,
-                        size=BASE_LOGICAL_SIZE,
-                        device_pixel_ratio=self._dpr(),
-                    )
-                )
-                self.setToolTip(f"{APP_NAME} — measuring…")
+                self._show_placeholder(theme)
+                self._backend.set_tooltip(f"{APP_NAME} — measuring…")
             return
 
         total = snapshot.total
@@ -137,34 +265,62 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
             total.down_bps, total.up_bps, use_bits=use_bits, binary_units=binary_units
         )
         if key != self._last_key:
-            self.setIcon(
-                render_rate_icon(
-                    total.down_bps,
-                    total.up_bps,
-                    use_bits=use_bits,
-                    binary_units=binary_units,
-                    theme=theme,
-                    layout=self._settings.display.layout,
-                    text_scale=self._settings.display.text_scale,
-                    size=BASE_LOGICAL_SIZE,
-                    device_pixel_ratio=self._dpr(),
-                )
-            )
             self._last_key = key
-        self.setToolTip(
-            f"{APP_NAME}\n"
-            f"↓ {format_rate(total.down_bps, use_bits=use_bits, binary_units=binary_units)}  "
-            f"↑ {format_rate(total.up_bps, use_bits=use_bits, binary_units=binary_units)}"
+            self._show_rates(total, theme)
+        self._backend.set_tooltip(
+            _tooltip_text(total, use_bits=use_bits, binary_units=binary_units)
         )
         if self._widget is not None and self._widget.isVisible():
             self._widget.update_rates(
                 total.down_bps, total.up_bps, use_bits=use_bits, binary_units=binary_units
             )
 
-    @staticmethod
-    def _dpr() -> float:
-        screen = QtGui.QGuiApplication.primaryScreen()
-        return screen.devicePixelRatio() if screen else 1.0
+    def _show_rates(self, total: RateSample, theme: str) -> None:
+        down_bps, up_bps = total.down_bps, total.up_bps
+        use_bits = self._settings.units.use_bits
+        binary_units = self._settings.units.binary_units
+        if self._panel_text_mode():
+            # The panel draws the rates itself; the icon is just the logo.
+            self._set_logo()
+            self._backend.set_text(
+                panel_label(down_bps, up_bps, use_bits=use_bits, binary_units=binary_units)
+            )
+        else:
+            self._backend.set_text("")
+            self._set_icon(
+                render_rate_pixmap(
+                    down_bps,
+                    up_bps,
+                    use_bits=use_bits,
+                    binary_units=binary_units,
+                    theme=theme,
+                    layout=self._settings.display.layout,
+                    text_scale=self._settings.display.text_scale,
+                    size=self._backend.icon_size(),
+                    device_pixel_ratio=self._backend.icon_pixel_ratio(),
+                )
+            )
+
+    def _show_placeholder(self, theme: str) -> None:
+        self._backend.set_text("")
+        if self._panel_text_mode():
+            self._set_logo()
+        else:
+            self._set_icon(
+                render_placeholder_pixmap(
+                    theme=theme,
+                    size=self._backend.icon_size(),
+                    device_pixel_ratio=self._backend.icon_pixel_ratio(),
+                )
+            )
+
+    def _set_icon(self, pixmap: QtGui.QPixmap) -> None:
+        self._icon = QtGui.QIcon(pixmap)
+        self._backend.set_icon(pixmap)
+
+    def _set_logo(self) -> None:
+        self._icon = _logo_icon()
+        self._backend.set_logo()
 
     # ------------------------------------------------------------ settings
     def _apply_settings(self) -> None:
@@ -205,6 +361,7 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
                 settings_path=self._settings_path,
                 autostart=self._autostart,
                 on_saved=self._apply_settings,
+                panel_text_available=self._backend.supports_text(),
             )
         else:
             # The dialog is cached: refresh it from the live settings, or
@@ -219,7 +376,7 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
         self._paused = checked
         if checked:
             self._timer.stop()
-            self.setToolTip(f"{APP_NAME} — paused")
+            self._backend.set_tooltip(f"{APP_NAME} — paused")
         else:
             self._last_key = None
             self._timer.start()
@@ -259,6 +416,12 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
         ):
             self.open_settings()
 
+    def supportsMessages(self) -> bool:
+        return self._backend.supports_messages()
+
+    def showMessage(self, title: str, body: str, msecs: int) -> None:
+        self._backend.show_message(title, body, msecs)
+
     def _show_about(self) -> None:
         QtWidgets.QMessageBox.about(
             None,
@@ -282,10 +445,17 @@ class SpeedPulseTray(QtWidgets.QSystemTrayIcon):
         if self._widget is not None:
             self._widget.persist_geometry()
             self._widget.close()
-        self.hide()
+        self._backend.shutdown()
 
     def _quit(self) -> None:
         self.shutdown()
         app = QtWidgets.QApplication.instance()
         if app is not None:
             app.quit()
+
+
+def _tooltip_text(total: RateSample, *, use_bits: bool, binary_units: bool) -> str:
+    down, up = total.down_bps, total.up_bps
+    down_text = format_rate(down, use_bits=use_bits, binary_units=binary_units)
+    up_text = format_rate(up, use_bits=use_bits, binary_units=binary_units)
+    return f"{APP_NAME}\n{DOWN_ARROW} {down_text}  {UP_ARROW} {up_text}"

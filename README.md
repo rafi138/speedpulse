@@ -10,6 +10,9 @@ interface counters — no external servers involved.
 ## Features (v0.1)
 
 - **Live throughput** — aggregate down/up rates updated every second
+- **GNOME panel text** — on Ubuntu/GNOME the panel itself draws the rates
+  next to the icon in the system font, the same size as the battery
+  percentage
 - **Floating widget** — a large, draggable, always-on-top desktop display
   for when the tray slot is too small; resizable, position remembered
 - **Adjustable tray text** — two-line (square) or side-by-side (wide)
@@ -33,7 +36,8 @@ interface counters — no external servers involved.
 
 ## Install
 
-**PyPI (once the v0.1.0 publish job has run):**
+**PyPI** (once a version has been published — check the
+[project page](https://pypi.org/project/speedpulse/)):
 
 ```bash
 pip install speedpulse        # or: pipx install speedpulse
@@ -53,15 +57,27 @@ pip install -e .
 speedpulse
 ```
 
-- Linux (GNOME): tray icons require the *AppIndicator and KStatusNotifierItem
-  Support* extension (pre-installed on Ubuntu). KDE, Xfce, Cinnamon, MATE
-  and most other desktops show tray icons natively.
+- **GNOME/Ubuntu**: needs the *AppIndicator and KStatusNotifierItem Support*
+  extension (pre-installed on Ubuntu). GNOME gives every tray icon a fixed
+  16×16 px square — too small for legible text — so there SpeedPulse shows
+  the rates as **panel text** next to its icon instead: drawn by GNOME in
+  the system font, the same size as the battery percentage.
+- **KDE, Xfce, Cinnamon, MATE** and most other Linux desktops show tray
+  icons natively.
 - Windows/macOS: no extra requirements.
 
 ## Platform notes
 
-- **GNOME**: see above — this is a GNOME Shell limitation, not a SpeedPulse
-  one. SpeedPulse detects when the tray icon cannot be shown and logs a hint.
+- **GNOME without the AppIndicator extension**: GNOME Shell has no tray of
+  its own, so nothing can show a tray icon. SpeedPulse detects this and logs
+  a hint (`speedpulse -v`).
+- **Icon-only on GNOME**: Settings → *Show rates as panel text* switches the
+  indicator back to an icon without text, like on other desktops.
+- **Classic tray icon on GNOME**: `SPEEDPULSE_TRAY=qt speedpulse` bypasses
+  the panel-text indicator and uses Qt's generic tray icon — the escape
+  hatch should the indicator ever misbehave.
+- **Tray text too small elsewhere**: try Settings → *Tray layout* and *Tray
+  text size*, or enable the *floating widget*.
 - **Unsigned builds**: until code signing is set up, Windows may show a
   SmartScreen prompt and macOS Gatekeeper requires *System Settings →
   Privacy & Security → Open Anyway* on first launch.
@@ -75,6 +91,9 @@ pytest            # pure-core tests + offscreen GUI smoke tests
 ruff check . && ruff format --check .
 pyright src tests
 ```
+
+On Linux the tests also need `dbus-daemon`: the GNOME panel-text indicator
+is exercised against a private session bus.
 
 The codebase is strictly split: `src/speedpulse/core/` is pure Python
 (headless-testable, no GUI imports); `src/speedpulse/ui/` is a thin Qt

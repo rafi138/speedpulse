@@ -13,6 +13,7 @@ def test_roundtrip_preserves_everything(tmp_path):
     settings.units.use_bits = True
     settings.units.binary_units = True
     settings.display.theme = "dark"
+    settings.display.panel_text = False
     settings.sampler.interval_seconds = 2.5
     settings.sampler.max_gap_seconds = 4.0
     settings.sampler.include_vpn = True
@@ -118,6 +119,15 @@ def test_display_options_round_trip(tmp_path):
     path = tmp_path / "config.toml"
     save(path, settings)
     assert load(path).display == settings.display
+
+
+def test_panel_text_validates(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("[display]\npanel_text = false\n", encoding="utf-8")
+    assert load(path).display.panel_text is False
+
+    path.write_text('[display]\npanel_text = "no"\n', encoding="utf-8")
+    assert load(path).display.panel_text is True  # invalid -> default (on)
 
 
 def test_widget_config_round_trip_and_clamps(tmp_path):

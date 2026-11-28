@@ -39,6 +39,9 @@ blocklist = [
     "unittest",
     "pydoc_data",
 ]
+# The GNOME panel-text tray is Linux-only; jeepney is not installed elsewhere.
+if sys.platform != "linux":
+    blocklist += ["jeepney", "speedpulse.ui.sni", "speedpulse.ui.panel_text"]
 
 icon_path = os.path.join(ROOT, "packaging", "icons", "speedpulse.ico")
 icon = icon_path if os.path.exists(icon_path) else None

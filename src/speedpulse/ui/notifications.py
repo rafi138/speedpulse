@@ -9,17 +9,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6 import QtWidgets
-
 if TYPE_CHECKING:
     from .tray import SpeedPulseTray
 
 
 def show_notification(tray: SpeedPulseTray, title: str, message: str, *, msecs: int = 4000) -> None:
     if tray.supportsMessages():
-        tray.showMessage(
-            title,
-            message,
-            QtWidgets.QSystemTrayIcon.MessageIcon.Information,
-            msecs,
-        )
+        tray.showMessage(title, message, msecs)
