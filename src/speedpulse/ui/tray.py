@@ -106,6 +106,14 @@ class SystemTrayBackend(TrayBackend):
         super().__init__()
         self._tray = QtWidgets.QSystemTrayIcon()
         self._tray.activated.connect(self.activated)
+        if not self._tray.isSystemTrayAvailable():
+            # Otherwise the app runs invisibly, with nothing to click on.
+            log.warning(
+                "No system tray is available on this desktop. On GNOME, enable the "
+                "'AppIndicator and KStatusNotifierItem Support' extension (it is "
+                "pre-installed on Ubuntu), then start %s again.",
+                APP_NAME,
+            )
 
     def supports_messages(self) -> bool:
         return self._tray.supportsMessages()

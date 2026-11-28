@@ -14,6 +14,7 @@ tray, but rendered at the slot's true pixel size so the digits stay crisp.
 from __future__ import annotations
 
 import contextlib
+import logging
 from collections.abc import Callable, Sequence
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -38,6 +39,8 @@ from .sni import (
     walk,
 )
 from .tray import TrayBackend
+
+log = logging.getLogger(__name__)
 
 #: The item's icon, at the sizes the panel picks from (16 at 100%, 64 and up
 #: for fractional and HiDPI scales, which ask for 16 px at 4x resource scale).
@@ -242,11 +245,20 @@ class PanelTextBackend(TrayBackend):
         )
 
     @classmethod
-    def start(cls, *, title: str, item_id: str = "speedpulse") -> PanelTextBackend | None:
+    def start(
+        cls,
+        *,
+        title: str,
+        item_id: str = "speedpulse",
+        bus: str = "SESSION",
+        required_host: str | None = "gnome-shell",
+    ) -> PanelTextBackend | None:
         """Connect to the tray host; None when this desktop is not one of ours."""
-        backend = cls(title=title, item_id=item_id)
+        backend = cls(title=title, item_id=item_id, bus=bus, required_host=required_host)
         if backend._connection.start():
             return backend
+        reason = backend._connection.error
+        log.debug("Not using the panel-text indicator (%s); using the classic tray", reason)
         backend.shutdown()
         return None
 

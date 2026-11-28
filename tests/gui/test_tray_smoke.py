@@ -6,6 +6,7 @@ per-OS tray expectations). Strict behavioural coverage lives in the pure-core
 tests; here we verify the UI layer wires up and reacts to snapshots.
 """
 
+import logging
 from typing import Any
 
 import pytest
@@ -19,6 +20,8 @@ except (ImportError, OSError):
     pytest.skip("PySide6 is not loadable in this environment", allow_module_level=True)
 
 pytestmark = pytest.mark.gui
+
+from PySide6 import QtWidgets  # noqa: E402
 
 from speedpulse.core.rates import RateSample  # noqa: E402
 from speedpulse.core.sampler import SamplerSnapshot  # noqa: E402
@@ -216,6 +219,27 @@ class TestTray:
         assert tray._widget.isVisible() is False
         assert settings.widget.enabled is False
         tray.shutdown()
+
+
+class TestNoTrayHint:
+    """Without a tray the app runs invisibly; the log must say why."""
+
+    def test_warns_when_the_desktop_has_no_tray(self, monkeypatch, caplog):
+        monkeypatch.setattr(
+            QtWidgets.QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: False)
+        )
+        with caplog.at_level(logging.WARNING, logger="speedpulse.ui.tray"):
+            SystemTrayBackend()
+        assert "No system tray is available" in caplog.text
+        assert "AppIndicator" in caplog.text
+
+    def test_no_warning_where_a_tray_exists(self, monkeypatch, caplog):
+        monkeypatch.setattr(
+            QtWidgets.QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: True)
+        )
+        with caplog.at_level(logging.WARNING, logger="speedpulse.ui.tray"):
+            SystemTrayBackend()
+        assert "No system tray" not in caplog.text
 
 
 class RecordingBackend(TrayBackend):

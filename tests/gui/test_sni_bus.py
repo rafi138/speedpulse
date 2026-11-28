@@ -5,6 +5,7 @@ StatusNotifierWatcher's place - GNOME Shell's role - and talks to the item
 the way the shell's extension does.
 """
 
+import logging
 import shutil
 import subprocess
 import sys
@@ -205,11 +206,11 @@ def test_the_panel_sees_the_item_its_menu_and_its_text(qtbot, panel):
         backend.shutdown()
 
 
-def test_another_desktops_tray_host_is_left_to_qt(qapp, panel):
+def test_another_desktops_tray_host_is_left_to_qt(qapp, panel, caplog):
     _host, bus = panel
-    # The watcher on this bus is not GNOME Shell, so the item must not start.
-    backend = PanelTextBackend(title="SpeedPulse", bus=bus)
-    try:
-        assert backend._connection.start() is False
-    finally:
-        backend.shutdown()
+    # The watcher on this bus is not GNOME Shell, so the item must not start...
+    with caplog.at_level(logging.DEBUG, logger="speedpulse.ui.panel_text"):
+        assert PanelTextBackend.start(title="SpeedPulse", bus=bus) is None
+    # ...and `speedpulse -v` says why the classic icon was used instead.
+    assert "Not using the panel-text indicator" in caplog.text
+    assert "not the required host" in caplog.text
