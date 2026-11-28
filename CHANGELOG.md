@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.2] - 2026-11-28
 
 ### Added
 
@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   larger in the same square.
 - On GNOME the icon-only style is rendered at the tray slot's true pixel
   size, which keeps it crisp on fractional display scales.
+- The app reports the released version in `--version` and the About box
+  (it said 0.1.0).
 
 ### Fixed
 
@@ -75,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite: pure-core unit tests plus offscreen GUI smoke tests; CI across
   Linux/Windows/macOS on Python 3.11–3.14 with ruff and pyright gates.
 
-[Unreleased]: https://github.com/rafi138/speedpulse/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/rafi138/speedpulse/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/rafi138/speedpulse/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/rafi138/speedpulse/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rafi138/speedpulse/releases/tag/v0.1.0
