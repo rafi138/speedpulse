@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.1.3] - 2026-11-28
+
+### Fixed
+
+- **The Linux `.deb` did not start on Ubuntu 24.04 or 25.x, nor on Debian 13.**
+  Every release so far was built on GitHub's `ubuntu-latest` image, which
+  had moved on to Ubuntu 26.04. Libraries bundled from there (glib, lcms2)
+  required glibc 2.43, while Ubuntu 24.04 has 2.39 — and because the package
+  only declared `libc6 (>= 2.38)`, it installed cleanly and then failed at
+  launch. The build is now pinned to Ubuntu 24.04, the oldest supported
+  release; a new check refuses to release a bundle that needs a newer glibc;
+  and the `.deb` declares the glibc version its contents really need.
+
 ## [0.1.2] - 2026-11-28
 
 ### Added
@@ -77,7 +92,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite: pure-core unit tests plus offscreen GUI smoke tests; CI across
   Linux/Windows/macOS on Python 3.11–3.14 with ruff and pyright gates.
 
-[Unreleased]: https://github.com/rafi138/speedpulse/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/rafi138/speedpulse/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/rafi138/speedpulse/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/rafi138/speedpulse/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/rafi138/speedpulse/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rafi138/speedpulse/releases/tag/v0.1.0

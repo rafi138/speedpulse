@@ -39,6 +39,9 @@ for size in 16 22 24 32 48 64 128 256; do
 done
 
 SIZE_KB="$(du -sk --exclude=DEBIAN "$TREE" | cut -f1)"
+# Whatever the payload really needs, so that apt refuses an install which
+# could only end in an app that fails at launch. Never below the 24.04 floor.
+GLIBC_FLOOR="$(python3 "$ROOT/packaging/glibc_floor.py" floor --at-least 2.38 "$PAYLOAD")"
 cat > "$TREE/DEBIAN/control" <<CONTROL
 Package: speedpulse
 Version: ${VERSION}
@@ -46,7 +49,7 @@ Section: net
 Priority: optional
 Architecture: amd64
 Installed-Size: ${SIZE_KB}
-Depends: libc6 (>= 2.38), libgl1, libegl1, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-render0, libxcb-shape0, libxcb-sync1, libxcb-util1, libxcb-xfixes0, libxcb-xinerama0, libxcb-xkb1, libdbus-1-3, libfontconfig1
+Depends: libc6 (>= ${GLIBC_FLOOR}), libgl1, libegl1, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-render0, libxcb-shape0, libxcb-sync1, libxcb-util1, libxcb-xfixes0, libxcb-xinerama0, libxcb-xkb1, libdbus-1-3, libfontconfig1
 Maintainer: rafi138 <rafi138@users.noreply.github.com>
 Homepage: https://github.com/rafi138/speedpulse
 Description: Internet speed monitor for your system tray
@@ -55,8 +58,8 @@ Description: Internet speed monitor for your system tray
  bytes units, and launch-at-login. Self-contained build (bundled
  Python and Qt runtime).
  .
- Built on Ubuntu 24.04: requires glibc 2.38+ (Ubuntu 24.04+, Debian 13+,
- Fedora 40+). The xcb libs are runtime deps of the bundled Qt plugin and
+ Built on Ubuntu 24.04: requires glibc ${GLIBC_FLOOR}+ (Ubuntu 24.04+,
+ Debian 13+, Fedora 40+). The xcb libs are runtime deps of the bundled Qt plugin and
  are NOT bundled by PyInstaller.
 CONTROL
 
